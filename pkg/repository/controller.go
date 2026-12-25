@@ -7,25 +7,25 @@ import (
 	"github.com/snipep/Profile_Managment_Application/pkg/models"
 )
 
-func GetAllUsers(db *sql.DB,) ([]models.User, error) {
+func GetAllUsers(db *sql.DB) ([]models.User, error) {
 	users := []models.User{}
 
-	query := "SELECT is, email, passsword, name, category, dob, bio, avatar FROM users"
+	query := "SELECT id, email, password, name, category, dob, bio, avatar FROM users"
 	rows, err := db.Query(query)
-	if err != nil{
+	if err != nil {
 		return nil, err
 	}
 
 	defer rows.Close()
-	for rows.Next(){
+	for rows.Next() {
 		var user models.User
 
-		if err := rows.Scan(&user.Id, &user.Email, &user.Password, &user.Name, &user.Category, &user, &user.DOB, &user.Bio, &user.Avatar); err != nil{
+		if err := rows.Scan(&user.Id, &user.Email, &user.Password, &user.Name, &user.Category, &user.DOB, &user.Bio, &user.Avatar); err != nil {
 			return nil, err
 		}
 		users = append(users, user)
 	}
-	if err = rows.Err();err != nil{
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 
@@ -36,7 +36,7 @@ func GetUserById(db *sql.DB, id string) (models.User, error) {
 	var user models.User
 
 	err := db.QueryRow("SELECT id, email, password, name, category, dob, bio, avatar FROM users WHERE id = ?", id).Scan(&user.Id, &user.Email, &user.Password, &user.Name, &user.Category, &user.DOB, &user.Bio, &user.Avatar)
-	if err != nil{
+	if err != nil {
 		return user, err
 	}
 
@@ -44,37 +44,37 @@ func GetUserById(db *sql.DB, id string) (models.User, error) {
 	user.DOBFormatted = user.DOB.Format("2006-01-02")
 
 	return user, nil
-	
+
 }
 
 func GetUserByEmail(db *sql.DB, email string) (models.User, error) {
 	var user models.User
 
 	err := db.QueryRow("SELECT id, email, password, name, category, dob, bio, avatar FROM users WHERE email = ?", email).Scan(&user.Id, &user.Email, &user.Password, &user.Name, &user.Category, &user.DOB, &user.Bio, &user.Avatar)
-	if err != nil{
+	if err != nil {
 		return user, nil
 	}
 
-	return user, nil	
+	return user, nil
 }
 
-func CreateUser( db *sql.DB, user models.User) error {
+func CreateUser(db *sql.DB, user models.User) error {
 	id, err := uuid.NewUUID()
-	if err != nil{
+	if err != nil {
 		return err
 	}
 
-	// Convert id to string and set it on the user 
+	// Convert id to string and set it on the user
 	user.Id = id.String()
 	stmt, err := db.Prepare("INSERT INTO users (id, email, password, name, category, DOB, Bio, Avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-	if err != nil{
+	if err != nil {
 		return err
 	}
-	defer stmt.Close()	
+	defer stmt.Close()
 
 	_, err = stmt.Exec(user.Id, user.Email, user.Password, user.Name, user.Category, user.DOB, user.Bio, user.Avatar)
 
-	if err != nil{
+	if err != nil {
 		return err
 	}
 	return nil
@@ -92,7 +92,7 @@ func UpdateUserAvatar(db *sql.DB, userID string, filePath string) error {
 }
 
 func DeleteUser(db *sql.DB, id string) error {
-	_, err := db.Exec("DELETE FROM users WHERE is = ? ", id)
-	
+	_, err := db.Exec("DELETE FROM users WHERE id = ?", id)
+
 	return err
 }

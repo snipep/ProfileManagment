@@ -1,0 +1,6 @@
+.env
+.DS_Store
+*.log
+*.exe
+*.out
+/Profile_Managment_Application

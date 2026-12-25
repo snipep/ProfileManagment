@@ -3,9 +3,11 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"html/template"
 	"log"
 	"net/http"
-	"text/template"
+	"os"
+	"time"
 
 	_ "github.com/go-sql-driver/mysql"
 	"github.com/gorilla/mux"
@@ -14,70 +16,94 @@ import (
 )
 
 var (
-	Store = sessions.NewCookieStore([]byte("usermanagmentsecret"))
-	db *sql.DB
-	tmpl *template.Template
+	Store *sessions.CookieStore
+	db    *sql.DB
+	tmpl  *template.Template
 )
 
-func init()  {
-	tmpl, _ = template.ParseGlob("templates/*.html")	
+func init() {
+	tmpl = template.Must(template.ParseGlob("templates/*.html"))
+}
 
-	// Setting up session 
+func initSessions() {
+	secret := os.Getenv("SESSION_SECRET")
+	if len(secret) < 32 {
+		log.Fatal("SESSION_SECRET must be set to at least 32 characters (see .env.example)")
+	}
+	Store = sessions.NewCookieStore([]byte(secret))
+
+	// Setting up session
 	Store.Options = &sessions.Options{
-		Path: "/",
-		MaxAge: 3600 *3,
+		Path:     "/",
+		MaxAge:   3600 * 3,
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   os.Getenv("COOKIE_SECURE") == "true",
 	}
 }
 
-func initDB()  {
+func initDB() {
+	dsn := os.Getenv("DB_DSN")
+	if dsn == "" {
+		log.Fatal("DB_DSN is not set (see .env.example)")
+	}
+
 	var err error
 
-	db, err = sql.Open("mysql", "root:root@tcp(127.0.0.1:3333)/usermanagment?parseTime=true")
-	if err != nil{
+	db, err = sql.Open("mysql", dsn)
+	if err != nil {
 		log.Fatal(err)
 	}
 
-	if err = db.Ping();err != nil{
+	if err = db.Ping(); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println("-----MySQL Connection Established-----")
 }
 
-func main()  {
+func main() {
 	grouter := mux.NewRouter()
-	
+
+	initSessions()
+
 	//Setup MySQL
 	initDB()
 	defer db.Close()
 
-	// File Server 
+	// File Server
 	fileServer := http.FileServer(http.Dir("./uploads"))
 	grouter.PathPrefix("/uploads/").Handler(http.StripPrefix("/uploads", fileServer))
 
 	//All dynamic routes
-	// handle Home page 
+	// handle Home page
 	grouter.HandleFunc("/", handlers.HomePage(db, tmpl, Store)).Methods("GET")
-	// Handle regirstation page 
+	// Handle regirstation page
 	grouter.HandleFunc("/register", handlers.RegisterPage(db, tmpl)).Methods("GET")
-	// Handles the registration 
+	// Handles the registration
 	grouter.HandleFunc("/register", handlers.Registrationhandler(db, tmpl)).Methods("POST")
-	// Handle Login Page 
+	// Handle Login Page
 	grouter.HandleFunc("/login", handlers.LoginPage(db, tmpl)).Methods("GET")
 	//Handle Login Process
 	grouter.HandleFunc("/login", handlers.LoginHandler(db, tmpl, Store)).Methods("POST")
 	//Handle the Edit Page
 	grouter.HandleFunc("/edit", handlers.EditPage(db, tmpl, Store)).Methods("GET")
 	//Handle the edit process
-	grouter.HandleFunc("/edit", handlers.UpdateProfileHandler(db, tmpl, Store)).Methods("POST") 
-	// Handle the Avatar Page 
+	grouter.HandleFunc("/edit", handlers.UpdateProfileHandler(db, tmpl, Store)).Methods("POST")
+	// Handle the Avatar Page
 	grouter.HandleFunc("/upload-avatar", handlers.AvatarPage(db, tmpl, Store)).Methods("GET")
 	// Handle the uploading of Avatar
 	grouter.HandleFunc("/upload-avatar", handlers.UploadAvatarHandler(db, tmpl, Store)).Methods("POST")
-	// Handle logout page 
+	// Handle logout page
 	grouter.HandleFunc("/logout", handlers.LogoutHandler(Store)).Methods("GET")
 
-	
 	fmt.Println("----Server is running on PORT:4000----")
-	http.ListenAndServe(":4000", grouter)
+	server := &http.Server{
+		Addr:              ":4000",
+		Handler:           grouter,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	log.Fatal(server.ListenAndServe())
 }
